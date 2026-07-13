@@ -1,5 +1,4 @@
 document.addEventListener("DOMContentLoaded", () => {
-  // DOM elements
   const activitiesList = document.getElementById("activities-list");
   const messageDiv = document.getElementById("message");
   const registrationModal = document.getElementById("registration-modal");
@@ -8,15 +7,14 @@ document.addEventListener("DOMContentLoaded", () => {
   const activityInput = document.getElementById("activity");
   const closeRegistrationModal = document.querySelector(".close-modal");
 
-  // Search and filter elements
   const searchInput = document.getElementById("activity-search");
   const searchButton = document.getElementById("search-button");
   const categoryFilters = document.querySelectorAll(".category-filter");
   const dayFilters = document.querySelectorAll(".day-filter");
   const timeFilters = document.querySelectorAll(".time-filter");
 
-  // Authentication elements
   const loginButton = document.getElementById("login-button");
+  const manageAnnouncementsButton = document.getElementById("manage-announcements-button");
   const userInfo = document.getElementById("user-info");
   const displayName = document.getElementById("display-name");
   const logoutButton = document.getElementById("logout-button");
@@ -25,7 +23,19 @@ document.addEventListener("DOMContentLoaded", () => {
   const closeLoginModal = document.querySelector(".close-login-modal");
   const loginMessage = document.getElementById("login-message");
 
-  // Activity categories with corresponding colors
+  const announcementsList = document.getElementById("announcements-list");
+  const announcementsModal = document.getElementById("announcements-modal");
+  const closeAnnouncementsModal = document.querySelector(".close-announcements-modal");
+  const announcementAdminList = document.getElementById("announcement-admin-list");
+  const announcementForm = document.getElementById("announcement-form");
+  const announcementFormTitle = document.getElementById("announcement-form-title");
+  const announcementIdInput = document.getElementById("announcement-id");
+  const announcementMessageInput = document.getElementById("announcement-message");
+  const announcementStartsAtInput = document.getElementById("announcement-starts-at");
+  const announcementExpiresAtInput = document.getElementById("announcement-expires-at");
+  const announcementAdminMessage = document.getElementById("announcement-admin-message");
+  const resetAnnouncementFormButton = document.getElementById("reset-announcement-form");
+
   const activityTypes = {
     sports: { label: "Sports", color: "#e8f5e9", textColor: "#2e7d32" },
     arts: { label: "Arts", color: "#f3e5f5", textColor: "#7b1fa2" },
@@ -34,103 +44,222 @@ document.addEventListener("DOMContentLoaded", () => {
     technology: { label: "Technology", color: "#e8eaf6", textColor: "#3949ab" },
   };
 
-  // State for activities and filters
   let allActivities = {};
+  let managedAnnouncements = [];
   let currentFilter = "all";
   let searchQuery = "";
   let currentDay = "";
   let currentTimeRange = "";
-
-  // Authentication state
   let currentUser = null;
 
-  // Time range mappings for the dropdown
   const timeRanges = {
-    morning: { start: "06:00", end: "08:00" }, // Before school hours
-    afternoon: { start: "15:00", end: "18:00" }, // After school hours
-    weekend: { days: ["Saturday", "Sunday"] }, // Weekend days
+    morning: { start: "06:00", end: "08:00" },
+    afternoon: { start: "15:00", end: "18:00" },
+    weekend: { days: ["Saturday", "Sunday"] },
   };
 
-  // Initialize filters from active elements
   function initializeFilters() {
-    // Initialize day filter
     const activeDayFilter = document.querySelector(".day-filter.active");
     if (activeDayFilter) {
       currentDay = activeDayFilter.dataset.day;
     }
 
-    // Initialize time filter
     const activeTimeFilter = document.querySelector(".time-filter.active");
     if (activeTimeFilter) {
       currentTimeRange = activeTimeFilter.dataset.time;
     }
   }
 
-  // Function to set day filter
-  function setDayFilter(day) {
-    currentDay = day;
+  function toDateInputValue(value) {
+    if (!value) {
+      return "";
+    }
 
-    // Update active class
-    dayFilters.forEach((btn) => {
-      if (btn.dataset.day === day) {
-        btn.classList.add("active");
-      } else {
-        btn.classList.remove("active");
-      }
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      return "";
+    }
+
+    return date.toISOString().slice(0, 10);
+  }
+
+  function formatAnnouncementDate(value) {
+    if (!value) {
+      return "Not set";
+    }
+
+    const date = new Date(value);
+    return date.toLocaleDateString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
     });
+  }
 
+  function buildAnnouncementPayload() {
+    const expiresDate = announcementExpiresAtInput.value;
+    const startsDate = announcementStartsAtInput.value;
+
+    return {
+      message: announcementMessageInput.value.trim(),
+      starts_at: startsDate ? `${startsDate}T00:00:00` : null,
+      expires_at: `${expiresDate}T23:59:59`,
+    };
+  }
+
+  function isAnnouncementActive(announcement) {
+    const now = new Date();
+    const startsAt = announcement.starts_at ? new Date(announcement.starts_at) : null;
+    const expiresAt = new Date(announcement.expires_at);
+
+    const started = !startsAt || startsAt <= now;
+    return started && expiresAt >= now;
+  }
+
+  function showLoginMessage(text, type) {
+    loginMessage.textContent = text;
+    loginMessage.className = `message ${type}`;
+    loginMessage.classList.remove("hidden");
+  }
+
+  function showMessage(text, type) {
+    messageDiv.textContent = text;
+    messageDiv.className = `message ${type}`;
+    messageDiv.classList.remove("hidden");
+
+    setTimeout(() => {
+      messageDiv.classList.add("hidden");
+    }, 5000);
+  }
+
+  function showAnnouncementAdminMessage(text, type) {
+    announcementAdminMessage.textContent = text;
+    announcementAdminMessage.className = `message ${type}`;
+    announcementAdminMessage.classList.remove("hidden");
+  }
+
+  function clearAnnouncementForm() {
+    announcementIdInput.value = "";
+    announcementMessageInput.value = "";
+    announcementStartsAtInput.value = "";
+    announcementExpiresAtInput.value = "";
+    announcementFormTitle.textContent = "Add Announcement";
+  }
+
+  function setAnnouncementForm(announcement) {
+    announcementIdInput.value = announcement.id;
+    announcementMessageInput.value = announcement.message;
+    announcementStartsAtInput.value = toDateInputValue(announcement.starts_at);
+    announcementExpiresAtInput.value = toDateInputValue(announcement.expires_at);
+    announcementFormTitle.textContent = "Edit Announcement";
+  }
+
+  function updateAuthBodyClass() {
+    if (currentUser) {
+      document.body.classList.remove("not-authenticated");
+    } else {
+      document.body.classList.add("not-authenticated");
+    }
+  }
+
+  function openRegistrationModal(activityName) {
+    modalActivityName.textContent = activityName;
+    activityInput.value = activityName;
+    registrationModal.classList.remove("hidden");
+    setTimeout(() => {
+      registrationModal.classList.add("show");
+    }, 10);
+  }
+
+  function closeRegistrationModalHandler() {
+    registrationModal.classList.remove("show");
+    setTimeout(() => {
+      registrationModal.classList.add("hidden");
+      signupForm.reset();
+    }, 300);
+  }
+
+  function openLoginModal() {
+    loginModal.classList.remove("hidden");
+    loginModal.classList.add("show");
+    loginMessage.classList.add("hidden");
+    loginForm.reset();
+  }
+
+  function closeLoginModalHandler() {
+    loginModal.classList.remove("show");
+    setTimeout(() => {
+      loginModal.classList.add("hidden");
+      loginForm.reset();
+    }, 300);
+  }
+
+  function openAnnouncementsModal() {
+    if (!currentUser) {
+      showMessage("Sign in to manage announcements.", "error");
+      return;
+    }
+
+    announcementsModal.classList.remove("hidden");
+    announcementsModal.classList.add("show");
+    announcementAdminMessage.classList.add("hidden");
+    clearAnnouncementForm();
+    fetchAllAnnouncements();
+  }
+
+  function closeAnnouncementsModalHandler() {
+    announcementsModal.classList.remove("show");
+    setTimeout(() => {
+      announcementsModal.classList.add("hidden");
+      clearAnnouncementForm();
+      announcementAdminMessage.classList.add("hidden");
+    }, 300);
+  }
+
+  function updateAuthUI() {
+    if (currentUser) {
+      loginButton.classList.add("hidden");
+      manageAnnouncementsButton.classList.remove("hidden");
+      userInfo.classList.remove("hidden");
+      displayName.textContent = currentUser.display_name;
+    } else {
+      loginButton.classList.remove("hidden");
+      manageAnnouncementsButton.classList.add("hidden");
+      userInfo.classList.add("hidden");
+      displayName.textContent = "";
+      if (announcementsModal.classList.contains("show")) {
+        closeAnnouncementsModalHandler();
+      }
+    }
+
+    updateAuthBodyClass();
     fetchActivities();
   }
 
-  // Function to set time range filter
-  function setTimeRangeFilter(timeRange) {
-    currentTimeRange = timeRange;
-
-    // Update active class
-    timeFilters.forEach((btn) => {
-      if (btn.dataset.time === timeRange) {
-        btn.classList.add("active");
-      } else {
-        btn.classList.remove("active");
-      }
-    });
-
-    fetchActivities();
-  }
-
-  // Check if user is already logged in (from localStorage)
   function checkAuthentication() {
     const savedUser = localStorage.getItem("currentUser");
     if (savedUser) {
       try {
         currentUser = JSON.parse(savedUser);
         updateAuthUI();
-        // Verify the stored user with the server
         validateUserSession(currentUser.username);
       } catch (error) {
         console.error("Error parsing saved user", error);
-        logout(); // Clear invalid data
+        logout();
       }
     }
 
-    // Set authentication class on body
     updateAuthBodyClass();
   }
 
-  // Validate user session with the server
   async function validateUserSession(username) {
     try {
-      const response = await fetch(
-        `/auth/check-session?username=${encodeURIComponent(username)}`
-      );
-
+      const response = await fetch(`/auth/check-session?username=${encodeURIComponent(username)}`);
       if (!response.ok) {
-        // Session invalid, log out
         logout();
         return;
       }
 
-      // Session is valid, update user data
       const userData = await response.json();
       currentUser = userData;
       localStorage.setItem("currentUser", JSON.stringify(userData));
@@ -140,55 +269,19 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Update UI based on authentication state
-  function updateAuthUI() {
-    if (currentUser) {
-      loginButton.classList.add("hidden");
-      userInfo.classList.remove("hidden");
-      displayName.textContent = currentUser.display_name;
-    } else {
-      loginButton.classList.remove("hidden");
-      userInfo.classList.add("hidden");
-      displayName.textContent = "";
-    }
-
-    updateAuthBodyClass();
-    // Refresh the activities to update the UI
-    fetchActivities();
-  }
-
-  // Update body class for CSS targeting
-  function updateAuthBodyClass() {
-    if (currentUser) {
-      document.body.classList.remove("not-authenticated");
-    } else {
-      document.body.classList.add("not-authenticated");
-    }
-  }
-
-  // Login function
   async function login(username, password) {
     try {
       const response = await fetch(
-        `/auth/login?username=${encodeURIComponent(
-          username
-        )}&password=${encodeURIComponent(password)}`,
-        {
-          method: "POST",
-        }
+        `/auth/login?username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`,
+        { method: "POST" }
       );
 
       const data = await response.json();
-
       if (!response.ok) {
-        showLoginMessage(
-          data.detail || "Invalid username or password",
-          "error"
-        );
+        showLoginMessage(data.detail || "Invalid username or password", "error");
         return false;
       }
 
-      // Login successful
       currentUser = data;
       localStorage.setItem("currentUser", JSON.stringify(data));
       updateAuthUI();
@@ -202,7 +295,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Logout function
   function logout() {
     currentUser = null;
     localStorage.removeItem("currentUser");
@@ -210,56 +302,9 @@ document.addEventListener("DOMContentLoaded", () => {
     showMessage("You have been logged out.", "info");
   }
 
-  // Show message in login modal
-  function showLoginMessage(text, type) {
-    loginMessage.textContent = text;
-    loginMessage.className = `message ${type}`;
-    loginMessage.classList.remove("hidden");
-  }
-
-  // Open login modal
-  function openLoginModal() {
-    loginModal.classList.remove("hidden");
-    loginModal.classList.add("show");
-    loginMessage.classList.add("hidden");
-    loginForm.reset();
-  }
-
-  // Close login modal
-  function closeLoginModalHandler() {
-    loginModal.classList.remove("show");
-    setTimeout(() => {
-      loginModal.classList.add("hidden");
-      loginForm.reset();
-    }, 300);
-  }
-
-  // Event listeners for authentication
-  loginButton.addEventListener("click", openLoginModal);
-  logoutButton.addEventListener("click", logout);
-  closeLoginModal.addEventListener("click", closeLoginModalHandler);
-
-  // Close login modal when clicking outside
-  window.addEventListener("click", (event) => {
-    if (event.target === loginModal) {
-      closeLoginModalHandler();
-    }
-  });
-
-  // Handle login form submission
-  loginForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const username = document.getElementById("username").value;
-    const password = document.getElementById("password").value;
-    await login(username, password);
-  });
-
-  // Show loading skeletons
   function showLoadingSkeletons() {
     activitiesList.innerHTML = "";
-
-    // Create more skeleton cards to fill the screen since they're smaller now
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 9; i += 1) {
       const skeletonCard = document.createElement("div");
       skeletonCard.className = "skeleton-card";
       skeletonCard.innerHTML = `
@@ -278,405 +323,334 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Format schedule for display - handles both old and new format
   function formatSchedule(details) {
-    // If schedule_details is available, use the structured data
     if (details.schedule_details) {
       const days = details.schedule_details.days.join(", ");
-
-      // Convert 24h time format to 12h AM/PM format for display
       const formatTime = (time24) => {
-        const [hours, minutes] = time24.split(":").map((num) => parseInt(num));
+        const [hours, minutes] = time24.split(":").map((num) => parseInt(num, 10));
         const period = hours >= 12 ? "PM" : "AM";
-        const displayHours = hours % 12 || 12; // Convert 0 to 12 for 12 AM
-        return `${displayHours}:${minutes
-          .toString()
-          .padStart(2, "0")} ${period}`;
+        const displayHours = hours % 12 || 12;
+        return `${displayHours}:${minutes.toString().padStart(2, "0")} ${period}`;
       };
 
-      const startTime = formatTime(details.schedule_details.start_time);
-      const endTime = formatTime(details.schedule_details.end_time);
-
-      return `${days}, ${startTime} - ${endTime}`;
+      return `${days}, ${formatTime(details.schedule_details.start_time)} - ${formatTime(details.schedule_details.end_time)}`;
     }
 
-    // Fallback to the string format if schedule_details isn't available
     return details.schedule;
   }
 
-  // Function to determine activity type (this would ideally come from backend)
   function getActivityType(activityName, description) {
     const name = activityName.toLowerCase();
     const desc = description.toLowerCase();
 
-    if (
-      name.includes("soccer") ||
-      name.includes("basketball") ||
-      name.includes("sport") ||
-      name.includes("fitness") ||
-      desc.includes("team") ||
-      desc.includes("game") ||
-      desc.includes("athletic")
-    ) {
+    if (name.includes("soccer") || name.includes("basketball") || name.includes("sport") || name.includes("fitness") || desc.includes("team") || desc.includes("game") || desc.includes("athletic")) {
       return "sports";
-    } else if (
-      name.includes("art") ||
-      name.includes("music") ||
-      name.includes("theater") ||
-      name.includes("drama") ||
-      desc.includes("creative") ||
-      desc.includes("paint")
-    ) {
+    }
+    if (name.includes("art") || name.includes("music") || name.includes("theater") || name.includes("drama") || desc.includes("creative") || desc.includes("paint")) {
       return "arts";
-    } else if (
-      name.includes("science") ||
-      name.includes("math") ||
-      name.includes("academic") ||
-      name.includes("study") ||
-      name.includes("olympiad") ||
-      desc.includes("learning") ||
-      desc.includes("education") ||
-      desc.includes("competition")
-    ) {
+    }
+    if (name.includes("science") || name.includes("math") || name.includes("academic") || name.includes("study") || name.includes("olympiad") || desc.includes("learning") || desc.includes("education") || desc.includes("competition")) {
       return "academic";
-    } else if (
-      name.includes("volunteer") ||
-      name.includes("community") ||
-      desc.includes("service") ||
-      desc.includes("volunteer")
-    ) {
+    }
+    if (name.includes("volunteer") || name.includes("community") || desc.includes("service") || desc.includes("volunteer")) {
       return "community";
-    } else if (
-      name.includes("computer") ||
-      name.includes("coding") ||
-      name.includes("tech") ||
-      name.includes("robotics") ||
-      desc.includes("programming") ||
-      desc.includes("technology") ||
-      desc.includes("digital") ||
-      desc.includes("robot")
-    ) {
+    }
+    if (name.includes("computer") || name.includes("coding") || name.includes("tech") || name.includes("robotics") || desc.includes("programming") || desc.includes("technology") || desc.includes("digital") || desc.includes("robot")) {
       return "technology";
     }
 
-    // Default to "academic" if no match
     return "academic";
   }
 
-  // Function to fetch activities from API with optional day and time filters
   async function fetchActivities() {
-    // Show loading skeletons first
     showLoadingSkeletons();
 
     try {
-      // Build query string with filters if they exist
-      let queryParams = [];
-
-      // Handle day filter
+      const queryParams = [];
       if (currentDay) {
         queryParams.push(`day=${encodeURIComponent(currentDay)}`);
       }
 
-      // Handle time range filter
-      if (currentTimeRange) {
+      if (currentTimeRange && currentTimeRange !== "weekend") {
         const range = timeRanges[currentTimeRange];
-
-        // Handle weekend special case
-        if (currentTimeRange === "weekend") {
-          // Don't add time parameters for weekend filter
-          // Weekend filtering will be handled on the client side
-        } else if (range) {
-          // Add time parameters for before/after school
+        if (range) {
           queryParams.push(`start_time=${encodeURIComponent(range.start)}`);
           queryParams.push(`end_time=${encodeURIComponent(range.end)}`);
         }
       }
 
-      const queryString =
-        queryParams.length > 0 ? `?${queryParams.join("&")}` : "";
+      const queryString = queryParams.length ? `?${queryParams.join("&")}` : "";
       const response = await fetch(`/activities${queryString}`);
-      const activities = await response.json();
-
-      // Save the activities data
-      allActivities = activities;
-
-      // Apply search and filter, and handle weekend filter in client
+      allActivities = await response.json();
       displayFilteredActivities();
     } catch (error) {
-      activitiesList.innerHTML =
-        "<p>Failed to load activities. Please try again later.</p>";
+      activitiesList.innerHTML = "<p>Failed to load activities. Please try again later.</p>";
       console.error("Error fetching activities:", error);
     }
   }
 
-  // Function to display filtered activities
-  function displayFilteredActivities() {
-    // Clear the activities list
-    activitiesList.innerHTML = "";
-
-    // Apply client-side filtering - this handles category filter and search, plus weekend filter
-    let filteredActivities = {};
-
-    Object.entries(allActivities).forEach(([name, details]) => {
-      const activityType = getActivityType(name, details.description);
-
-      // Apply category filter
-      if (currentFilter !== "all" && activityType !== currentFilter) {
-        return;
-      }
-
-      // Apply weekend filter if selected
-      if (currentTimeRange === "weekend" && details.schedule_details) {
-        const activityDays = details.schedule_details.days;
-        const isWeekendActivity = activityDays.some((day) =>
-          timeRanges.weekend.days.includes(day)
-        );
-
-        if (!isWeekendActivity) {
-          return;
-        }
-      }
-
-      // Apply search filter
-      const searchableContent = [
-        name.toLowerCase(),
-        details.description.toLowerCase(),
-        formatSchedule(details).toLowerCase(),
-      ].join(" ");
-
-      if (
-        searchQuery &&
-        !searchableContent.includes(searchQuery.toLowerCase())
-      ) {
-        return;
-      }
-
-      // Activity passed all filters, add to filtered list
-      filteredActivities[name] = details;
-    });
-
-    // Check if there are any results
-    if (Object.keys(filteredActivities).length === 0) {
-      activitiesList.innerHTML = `
-        <div class="no-results">
-          <h4>No activities found</h4>
-          <p>Try adjusting your search or filter criteria</p>
-        </div>
-      `;
-      return;
-    }
-
-    // Display filtered activities
-    Object.entries(filteredActivities).forEach(([name, details]) => {
-      renderActivityCard(name, details);
-    });
-  }
-
-  // Function to render a single activity card
   function renderActivityCard(name, details) {
     const activityCard = document.createElement("div");
     activityCard.className = "activity-card";
 
-    // Calculate spots and capacity
     const totalSpots = details.max_participants;
     const takenSpots = details.participants.length;
     const spotsLeft = totalSpots - takenSpots;
     const capacityPercentage = (takenSpots / totalSpots) * 100;
     const isFull = spotsLeft <= 0;
+    const capacityStatusClass = isFull ? "capacity-full" : capacityPercentage >= 75 ? "capacity-near-full" : "capacity-available";
 
-    // Determine capacity status class
-    let capacityStatusClass = "capacity-available";
-    if (isFull) {
-      capacityStatusClass = "capacity-full";
-    } else if (capacityPercentage >= 75) {
-      capacityStatusClass = "capacity-near-full";
-    }
-
-    // Determine activity type
     const activityType = getActivityType(name, details.description);
     const typeInfo = activityTypes[activityType];
 
-    // Format the schedule using the new helper function
-    const formattedSchedule = formatSchedule(details);
-
-    // Create activity tag
-    const tagHtml = `
+    activityCard.innerHTML = `
       <span class="activity-tag" style="background-color: ${typeInfo.color}; color: ${typeInfo.textColor}">
         ${typeInfo.label}
       </span>
-    `;
-
-    // Create capacity indicator
-    const capacityIndicator = `
-      <div class="capacity-container ${capacityStatusClass}">
-        <div class="capacity-bar-bg">
-          <div class="capacity-bar-fill" style="width: ${capacityPercentage}%"></div>
-        </div>
-        <div class="capacity-text">
-          <span>${takenSpots} enrolled</span>
-          <span>${spotsLeft} spots left</span>
-        </div>
-      </div>
-    `;
-
-    activityCard.innerHTML = `
-      ${tagHtml}
       <h4>${name}</h4>
       <p>${details.description}</p>
       <p class="tooltip">
-        <strong>Schedule:</strong> ${formattedSchedule}
+        <strong>Schedule:</strong> ${formatSchedule(details)}
         <span class="tooltip-text">Regular meetings at this time throughout the semester</span>
       </p>
-      ${capacityIndicator}
+      <div class="capacity-container ${capacityStatusClass}">
+        <div class="capacity-bar-bg"><div class="capacity-bar-fill" style="width: ${capacityPercentage}%"></div></div>
+        <div class="capacity-text"><span>${takenSpots} enrolled</span><span>${spotsLeft} spots left</span></div>
+      </div>
       <div class="participants-list">
         <h5>Current Participants:</h5>
         <ul>
           ${details.participants
-            .map(
-              (email) => `
-            <li>
-              ${email}
-              ${
-                currentUser
-                  ? `
-                <span class="delete-participant tooltip" data-activity="${name}" data-email="${email}">
-                  ✖
-                  <span class="tooltip-text">Unregister this student</span>
-                </span>
-              `
-                  : ""
-              }
-            </li>
-          `
-            )
+            .map((email) => `
+              <li>
+                ${email}
+                ${currentUser ? `<span class="delete-participant tooltip" data-activity="${name}" data-email="${email}">✖<span class="tooltip-text">Unregister this student</span></span>` : ""}
+              </li>`)
             .join("")}
         </ul>
       </div>
       <div class="activity-card-actions">
-        ${
-          currentUser
-            ? `
-          <button class="register-button" data-activity="${name}" ${
-                isFull ? "disabled" : ""
-              }>
-            ${isFull ? "Activity Full" : "Register Student"}
-          </button>
-        `
-            : `
-          <div class="auth-notice">
-            Teachers can register students.
-          </div>
-        `
-        }
+        ${currentUser
+          ? `<button class="register-button" data-activity="${name}" ${isFull ? "disabled" : ""}>${isFull ? "Activity Full" : "Register Student"}</button>`
+          : `<div class="auth-notice">Teachers can register students.</div>`}
       </div>
     `;
 
-    // Add click handlers for delete buttons
-    const deleteButtons = activityCard.querySelectorAll(".delete-participant");
-    deleteButtons.forEach((button) => {
+    activityCard.querySelectorAll(".delete-participant").forEach((button) => {
       button.addEventListener("click", handleUnregister);
     });
 
-    // Add click handler for register button (only when authenticated)
-    if (currentUser) {
-      const registerButton = activityCard.querySelector(".register-button");
-      if (!isFull) {
-        registerButton.addEventListener("click", () => {
-          openRegistrationModal(name);
-        });
-      }
+    if (currentUser && !isFull) {
+      activityCard.querySelector(".register-button").addEventListener("click", () => {
+        openRegistrationModal(name);
+      });
     }
 
     activitiesList.appendChild(activityCard);
   }
 
-  // Event listeners for search and filter
-  searchInput.addEventListener("input", (event) => {
-    searchQuery = event.target.value;
-    displayFilteredActivities();
-  });
+  function displayFilteredActivities() {
+    activitiesList.innerHTML = "";
+    const filteredActivities = {};
 
-  searchButton.addEventListener("click", (event) => {
-    event.preventDefault();
-    searchQuery = searchInput.value;
-    displayFilteredActivities();
-  });
+    Object.entries(allActivities).forEach(([name, details]) => {
+      const activityType = getActivityType(name, details.description);
+      if (currentFilter !== "all" && activityType !== currentFilter) {
+        return;
+      }
 
-  // Add event listeners to category filter buttons
-  categoryFilters.forEach((button) => {
-    button.addEventListener("click", () => {
-      // Update active class
-      categoryFilters.forEach((btn) => btn.classList.remove("active"));
-      button.classList.add("active");
+      if (currentTimeRange === "weekend" && details.schedule_details) {
+        const isWeekendActivity = details.schedule_details.days.some((day) => timeRanges.weekend.days.includes(day));
+        if (!isWeekendActivity) {
+          return;
+        }
+      }
 
-      // Update current filter and display filtered activities
-      currentFilter = button.dataset.category;
-      displayFilteredActivities();
+      const searchableContent = [name.toLowerCase(), details.description.toLowerCase(), formatSchedule(details).toLowerCase()].join(" ");
+      if (searchQuery && !searchableContent.includes(searchQuery.toLowerCase())) {
+        return;
+      }
+
+      filteredActivities[name] = details;
     });
-  });
 
-  // Add event listeners to day filter buttons
-  dayFilters.forEach((button) => {
-    button.addEventListener("click", () => {
-      // Update active class
-      dayFilters.forEach((btn) => btn.classList.remove("active"));
-      button.classList.add("active");
-
-      // Update current day filter and fetch activities
-      currentDay = button.dataset.day;
-      fetchActivities();
-    });
-  });
-
-  // Add event listeners for time filter buttons
-  timeFilters.forEach((button) => {
-    button.addEventListener("click", () => {
-      // Update active class
-      timeFilters.forEach((btn) => btn.classList.remove("active"));
-      button.classList.add("active");
-
-      // Update current time filter and fetch activities
-      currentTimeRange = button.dataset.time;
-      fetchActivities();
-    });
-  });
-
-  // Open registration modal
-  function openRegistrationModal(activityName) {
-    modalActivityName.textContent = activityName;
-    activityInput.value = activityName;
-    registrationModal.classList.remove("hidden");
-    // Add slight delay to trigger animation
-    setTimeout(() => {
-      registrationModal.classList.add("show");
-    }, 10);
-  }
-
-  // Close registration modal
-  function closeRegistrationModalHandler() {
-    registrationModal.classList.remove("show");
-    setTimeout(() => {
-      registrationModal.classList.add("hidden");
-      signupForm.reset();
-    }, 300);
-  }
-
-  // Event listener for close button
-  closeRegistrationModal.addEventListener(
-    "click",
-    closeRegistrationModalHandler
-  );
-
-  // Close modal when clicking outside of it
-  window.addEventListener("click", (event) => {
-    if (event.target === registrationModal) {
-      closeRegistrationModalHandler();
+    if (!Object.keys(filteredActivities).length) {
+      activitiesList.innerHTML = `<div class="no-results"><h4>No activities found</h4><p>Try adjusting your search or filter criteria</p></div>`;
+      return;
     }
-  });
 
-  // Create and show confirmation dialog
+    Object.entries(filteredActivities).forEach(([name, details]) => {
+      renderActivityCard(name, details);
+    });
+  }
+
+  async function fetchActiveAnnouncements() {
+    try {
+      const response = await fetch("/announcements");
+      if (!response.ok) {
+        throw new Error("Unable to load announcements");
+      }
+
+      const announcements = await response.json();
+      renderActiveAnnouncements(announcements);
+    } catch (error) {
+      announcementsList.innerHTML = "<p class=\"announcement-empty\">Unable to load announcements at the moment.</p>";
+      console.error("Error fetching announcements:", error);
+    }
+  }
+
+  function renderActiveAnnouncements(announcements) {
+    announcementsList.innerHTML = "";
+
+    if (!announcements.length) {
+      announcementsList.innerHTML = "<p class=\"announcement-empty\">No active announcements right now.</p>";
+      return;
+    }
+
+    announcements.forEach((announcement) => {
+      const item = document.createElement("article");
+      item.className = "announcement-item";
+      item.innerHTML = `
+        <p>${announcement.message}</p>
+        <div class="announcement-meta">
+          <span>Starts: ${announcement.starts_at ? formatAnnouncementDate(announcement.starts_at) : "Now"}</span>
+          <span>Expires: ${formatAnnouncementDate(announcement.expires_at)}</span>
+        </div>
+      `;
+      announcementsList.appendChild(item);
+    });
+  }
+
+  async function fetchAllAnnouncements() {
+    if (!currentUser) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/announcements/all?teacher_username=${encodeURIComponent(currentUser.username)}`);
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.detail || "Unable to load announcements");
+      }
+
+      managedAnnouncements = result;
+      renderAnnouncementAdminList();
+    } catch (error) {
+      announcementAdminList.innerHTML = "<p class=\"announcement-empty\">Could not load announcements.</p>";
+      showAnnouncementAdminMessage(error.message || "Failed to load announcements", "error");
+    }
+  }
+
+  function renderAnnouncementAdminList() {
+    announcementAdminList.innerHTML = "";
+    if (!managedAnnouncements.length) {
+      announcementAdminList.innerHTML = "<p class=\"announcement-empty\">No announcements yet. Add your first one.</p>";
+      return;
+    }
+
+    managedAnnouncements.forEach((announcement) => {
+      const row = document.createElement("div");
+      row.className = `announcement-admin-item ${isAnnouncementActive(announcement) ? "is-active" : "is-inactive"}`;
+      row.innerHTML = `
+        <div>
+          <p class="announcement-admin-message">${announcement.message}</p>
+          <p class="announcement-admin-dates">${announcement.starts_at ? `Starts ${formatAnnouncementDate(announcement.starts_at)}` : "Starts immediately"} · Expires ${formatAnnouncementDate(announcement.expires_at)}</p>
+        </div>
+        <div class="announcement-admin-actions">
+          <button type="button" class="announcement-edit-button" data-id="${announcement.id}">Edit</button>
+          <button type="button" class="announcement-delete-button" data-id="${announcement.id}">Delete</button>
+        </div>
+      `;
+
+      row.querySelector(".announcement-edit-button").addEventListener("click", () => {
+        setAnnouncementForm(announcement);
+      });
+
+      row.querySelector(".announcement-delete-button").addEventListener("click", () => {
+        showConfirmationDialog(
+          "Delete this announcement?",
+          () => deleteAnnouncement(announcement.id)
+        );
+      });
+
+      announcementAdminList.appendChild(row);
+    });
+  }
+
+  async function saveAnnouncement(event) {
+    event.preventDefault();
+    if (!currentUser) {
+      showAnnouncementAdminMessage("Sign in to manage announcements.", "error");
+      return;
+    }
+
+    const payload = buildAnnouncementPayload();
+    if (!payload.message) {
+      showAnnouncementAdminMessage("Message is required.", "error");
+      return;
+    }
+
+    if (announcementStartsAtInput.value && announcementExpiresAtInput.value && announcementStartsAtInput.value > announcementExpiresAtInput.value) {
+      showAnnouncementAdminMessage("Start date must be before expiration date.", "error");
+      return;
+    }
+
+    const announcementId = announcementIdInput.value;
+    const endpoint = announcementId
+      ? `/announcements/${encodeURIComponent(announcementId)}?teacher_username=${encodeURIComponent(currentUser.username)}`
+      : `/announcements?teacher_username=${encodeURIComponent(currentUser.username)}`;
+    const method = announcementId ? "PUT" : "POST";
+
+    try {
+      const response = await fetch(endpoint, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.detail || "Failed to save announcement");
+      }
+
+      showAnnouncementAdminMessage(announcementId ? "Announcement updated." : "Announcement created.", "success");
+      clearAnnouncementForm();
+      await fetchAllAnnouncements();
+      await fetchActiveAnnouncements();
+    } catch (error) {
+      showAnnouncementAdminMessage(error.message || "Failed to save announcement", "error");
+    }
+  }
+
+  async function deleteAnnouncement(announcementId) {
+    if (!currentUser) {
+      showAnnouncementAdminMessage("Sign in to manage announcements.", "error");
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `/announcements/${encodeURIComponent(announcementId)}?teacher_username=${encodeURIComponent(currentUser.username)}`,
+        { method: "DELETE" }
+      );
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.detail || "Failed to delete announcement");
+      }
+
+      showAnnouncementAdminMessage("Announcement deleted.", "success");
+      if (announcementIdInput.value === announcementId) {
+        clearAnnouncementForm();
+      }
+      await fetchAllAnnouncements();
+      await fetchActiveAnnouncements();
+    } catch (error) {
+      showAnnouncementAdminMessage(error.message || "Failed to delete announcement", "error");
+    }
+  }
+
   function showConfirmationDialog(message, confirmCallback) {
-    // Create the confirmation dialog if it doesn't exist
     let confirmDialog = document.getElementById("confirm-dialog");
     if (!confirmDialog) {
       confirmDialog = document.createElement("div");
@@ -694,133 +668,87 @@ document.addEventListener("DOMContentLoaded", () => {
       `;
       document.body.appendChild(confirmDialog);
 
-      // Style the buttons
       const cancelBtn = confirmDialog.querySelector("#cancel-button");
       const confirmBtn = confirmDialog.querySelector("#confirm-button");
-
       cancelBtn.style.backgroundColor = "#f1f1f1";
       cancelBtn.style.color = "#333";
-
       confirmBtn.style.backgroundColor = "#dc3545";
       confirmBtn.style.color = "white";
     }
 
-    // Set the message
-    const confirmMessage = document.getElementById("confirm-message");
-    confirmMessage.textContent = message;
-
-    // Show the dialog
+    document.getElementById("confirm-message").textContent = message;
     confirmDialog.classList.remove("hidden");
-    setTimeout(() => {
-      confirmDialog.classList.add("show");
-    }, 10);
+    setTimeout(() => confirmDialog.classList.add("show"), 10);
 
-    // Handle button clicks
     const cancelButton = document.getElementById("cancel-button");
     const confirmButton = document.getElementById("confirm-button");
-
-    // Remove any existing event listeners
     const newCancelButton = cancelButton.cloneNode(true);
     const newConfirmButton = confirmButton.cloneNode(true);
     cancelButton.parentNode.replaceChild(newCancelButton, cancelButton);
     confirmButton.parentNode.replaceChild(newConfirmButton, confirmButton);
 
-    // Add new event listeners
     newCancelButton.addEventListener("click", () => {
       confirmDialog.classList.remove("show");
-      setTimeout(() => {
-        confirmDialog.classList.add("hidden");
-      }, 300);
+      setTimeout(() => confirmDialog.classList.add("hidden"), 300);
     });
 
     newConfirmButton.addEventListener("click", () => {
       confirmCallback();
       confirmDialog.classList.remove("show");
-      setTimeout(() => {
-        confirmDialog.classList.add("hidden");
-      }, 300);
-    });
-
-    // Close when clicking outside
-    confirmDialog.addEventListener("click", (event) => {
-      if (event.target === confirmDialog) {
-        confirmDialog.classList.remove("show");
-        setTimeout(() => {
-          confirmDialog.classList.add("hidden");
-        }, 300);
-      }
+      setTimeout(() => confirmDialog.classList.add("hidden"), 300);
     });
   }
 
-  // Handle unregistration with confirmation
   async function handleUnregister(event) {
-    // Check if user is authenticated
     if (!currentUser) {
-      showMessage(
-        "You must be logged in as a teacher to unregister students.",
-        "error"
-      );
+      showMessage("You must be logged in as a teacher to unregister students.", "error");
       return;
     }
 
     const activity = event.target.dataset.activity;
     const email = event.target.dataset.email;
 
-    // Show confirmation dialog
-    showConfirmationDialog(
-      `Are you sure you want to unregister ${email} from ${activity}?`,
-      async () => {
-        try {
-          const response = await fetch(
-            `/activities/${encodeURIComponent(
-              activity
-            )}/unregister?email=${encodeURIComponent(
-              email
-            )}&teacher_username=${encodeURIComponent(currentUser.username)}`,
-            {
-              method: "POST",
-            }
-          );
+    showConfirmationDialog(`Are you sure you want to unregister ${email} from ${activity}?`, async () => {
+      try {
+        const response = await fetch(
+          `/activities/${encodeURIComponent(activity)}/unregister?email=${encodeURIComponent(email)}&teacher_username=${encodeURIComponent(currentUser.username)}`,
+          { method: "POST" }
+        );
 
-          const result = await response.json();
-
-          if (response.ok) {
-            showMessage(result.message, "success");
-            // Refresh the activities list
-            fetchActivities();
-          } else {
-            showMessage(result.detail || "An error occurred", "error");
-          }
-        } catch (error) {
-          showMessage("Failed to unregister. Please try again.", "error");
-          console.error("Error unregistering:", error);
+        const result = await response.json();
+        if (response.ok) {
+          showMessage(result.message, "success");
+          fetchActivities();
+        } else {
+          showMessage(result.detail || "An error occurred", "error");
         }
+      } catch (error) {
+        showMessage("Failed to unregister. Please try again.", "error");
+        console.error("Error unregistering:", error);
       }
-    );
+    });
   }
 
-  // Show message function
-  function showMessage(text, type) {
-    messageDiv.textContent = text;
-    messageDiv.className = `message ${type}`;
-    messageDiv.classList.remove("hidden");
+  loginButton.addEventListener("click", openLoginModal);
+  manageAnnouncementsButton.addEventListener("click", openAnnouncementsModal);
+  logoutButton.addEventListener("click", logout);
+  closeLoginModal.addEventListener("click", closeLoginModalHandler);
+  closeRegistrationModal.addEventListener("click", closeRegistrationModalHandler);
+  closeAnnouncementsModal.addEventListener("click", closeAnnouncementsModalHandler);
+  announcementForm.addEventListener("submit", saveAnnouncement);
+  resetAnnouncementFormButton.addEventListener("click", clearAnnouncementForm);
 
-    // Hide message after 5 seconds
-    setTimeout(() => {
-      messageDiv.classList.add("hidden");
-    }, 5000);
-  }
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const username = document.getElementById("username").value;
+    const password = document.getElementById("password").value;
+    await login(username, password);
+  });
 
-  // Handle form submission
   signupForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-
-    // Check if user is authenticated
     if (!currentUser) {
-      showMessage(
-        "You must be logged in as a teacher to register students.",
-        "error"
-      );
+      showMessage("You must be logged in as a teacher to register students.", "error");
       return;
     }
 
@@ -829,22 +757,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
     try {
       const response = await fetch(
-        `/activities/${encodeURIComponent(
-          activity
-        )}/signup?email=${encodeURIComponent(
-          email
-        )}&teacher_username=${encodeURIComponent(currentUser.username)}`,
-        {
-          method: "POST",
-        }
+        `/activities/${encodeURIComponent(activity)}/signup?email=${encodeURIComponent(email)}&teacher_username=${encodeURIComponent(currentUser.username)}`,
+        { method: "POST" }
       );
-
       const result = await response.json();
 
       if (response.ok) {
         showMessage(result.message, "success");
         closeRegistrationModalHandler();
-        // Refresh the activities list after successful signup
         fetchActivities();
       } else {
         showMessage(result.detail || "An error occurred", "error");
@@ -855,14 +775,81 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Expose filter functions to window for future UI control
+  searchInput.addEventListener("input", (event) => {
+    searchQuery = event.target.value;
+    displayFilteredActivities();
+  });
+
+  searchButton.addEventListener("click", (event) => {
+    event.preventDefault();
+    searchQuery = searchInput.value;
+    displayFilteredActivities();
+  });
+
+  categoryFilters.forEach((button) => {
+    button.addEventListener("click", () => {
+      categoryFilters.forEach((btn) => btn.classList.remove("active"));
+      button.classList.add("active");
+      currentFilter = button.dataset.category;
+      displayFilteredActivities();
+    });
+  });
+
+  dayFilters.forEach((button) => {
+    button.addEventListener("click", () => {
+      dayFilters.forEach((btn) => btn.classList.remove("active"));
+      button.classList.add("active");
+      currentDay = button.dataset.day;
+      fetchActivities();
+    });
+  });
+
+  timeFilters.forEach((button) => {
+    button.addEventListener("click", () => {
+      timeFilters.forEach((btn) => btn.classList.remove("active"));
+      button.classList.add("active");
+      currentTimeRange = button.dataset.time;
+      fetchActivities();
+    });
+  });
+
+  window.addEventListener("click", (event) => {
+    if (event.target === loginModal) {
+      closeLoginModalHandler();
+    }
+    if (event.target === registrationModal) {
+      closeRegistrationModalHandler();
+    }
+    if (event.target === announcementsModal) {
+      closeAnnouncementsModalHandler();
+    }
+
+    const confirmDialog = document.getElementById("confirm-dialog");
+    if (confirmDialog && event.target === confirmDialog) {
+      confirmDialog.classList.remove("show");
+      setTimeout(() => confirmDialog.classList.add("hidden"), 300);
+    }
+  });
+
   window.activityFilters = {
-    setDayFilter,
-    setTimeRangeFilter,
+    setDayFilter(day) {
+      currentDay = day;
+      dayFilters.forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.day === day);
+      });
+      fetchActivities();
+    },
+    setTimeRangeFilter(timeRange) {
+      currentTimeRange = timeRange;
+      timeFilters.forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.time === timeRange);
+      });
+      fetchActivities();
+    },
   };
 
-  // Initialize app
   checkAuthentication();
   initializeFilters();
   fetchActivities();
+  fetchActiveAnnouncements();
 });

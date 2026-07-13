@@ -4,12 +4,14 @@ MongoDB database configuration and setup for Mergington High School API
 
 from pymongo import MongoClient
 from argon2 import PasswordHasher, exceptions as argon2_exceptions
+from datetime import datetime
 
 # Connect to MongoDB
 client = MongoClient('mongodb://localhost:27017/')
 db = client['mergington_high']
 activities_collection = db['activities']
 teachers_collection = db['teachers']
+announcements_collection = db['announcements']
 
 # Methods
 
@@ -49,6 +51,21 @@ def init_database():
         for teacher in initial_teachers:
             teachers_collection.insert_one(
                 {"_id": teacher["username"], **teacher})
+
+    # Initialize announcements if empty
+    if announcements_collection.count_documents({}) == 0:
+        for index, announcement in enumerate(initial_announcements, start=1):
+            announcement_doc = {
+                "_id": f"announcement-{index}",
+                "message": announcement["message"],
+                "expires_at": datetime.fromisoformat(announcement["expires_at"]),
+            }
+
+            if announcement.get("starts_at"):
+                announcement_doc["starts_at"] = datetime.fromisoformat(
+                    announcement["starts_at"])
+
+            announcements_collection.insert_one(announcement_doc)
 
 
 # Initial database if empty
@@ -205,5 +222,13 @@ initial_teachers = [
         "display_name": "Principal Martinez",
         "password": hash_password("admin789"),
         "role": "admin"
+    }
+]
+
+initial_announcements = [
+    {
+        "message": "Registration for weekend programs closes soon. Reserve your spot before Friday.",
+        "starts_at": "2026-07-01T08:00:00",
+        "expires_at": "2030-12-31T23:59:59"
     }
 ]
