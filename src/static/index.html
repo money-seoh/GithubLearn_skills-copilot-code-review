@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Mergington High School Activities</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="styles.css" />
     <link
       rel="icon"
@@ -12,14 +18,14 @@
     />
   </head>
   <body>
-    <div class="announcement-banner">
-  📢 Activity registration is open until the end of the month. Don't lose your spot!
-  </div>
     <header>
       <h1>Mergington High School</h1>
       <h2>Extracurricular Activities</h2>
       <div id="user-controls">
         <div id="user-status">
+          <button id="manage-announcements-button" class="icon-button hidden" type="button" aria-haspopup="dialog" aria-controls="announcements-modal">
+            <span>Announcements</span>
+          </button>
           <button id="login-button" class="icon-button">
             <span class="user-icon">👤</span>
             <span>Login</span>
@@ -31,6 +37,13 @@
         </div>
       </div>
     </header>
+
+    <section id="announcements-panel" class="announcements-panel" aria-live="polite">
+      <h3>School Announcements</h3>
+      <div id="announcements-list" class="announcements-list">
+        <p class="announcement-empty">Checking for the latest updates...</p>
+      </div>
+    </section>
 
     <main>
       <section id="activities-container">
@@ -134,6 +147,43 @@
           <button type="submit">Login</button>
         </form>
         <div id="login-message" class="hidden message"></div>
+      </div>
+    </div>
+
+    <div id="announcements-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="announcements-modal-title">
+      <div class="modal-content announcements-modal-content">
+        <span class="close-announcements-modal" role="button" aria-label="Close announcement manager">&times;</span>
+        <h3 id="announcements-modal-title">Manage Announcements</h3>
+        <p class="modal-subtitle">Publish important updates with clear start and expiration dates.</p>
+        <div class="announcement-admin-layout">
+          <div class="announcement-admin-list-panel">
+            <h4>Existing Announcements</h4>
+            <div id="announcement-admin-list" class="announcement-admin-list" aria-live="polite"></div>
+          </div>
+          <div class="announcement-admin-form-panel">
+            <h4 id="announcement-form-title">Add Announcement</h4>
+            <form id="announcement-form">
+              <input type="hidden" id="announcement-id" />
+              <div class="form-group">
+                <label for="announcement-message">Message:</label>
+                <textarea id="announcement-message" rows="4" required maxlength="500" placeholder="Share something important with students and families."></textarea>
+              </div>
+              <div class="form-group">
+                <label for="announcement-starts-at">Start Date (optional):</label>
+                <input type="date" id="announcement-starts-at" />
+              </div>
+              <div class="form-group">
+                <label for="announcement-expires-at">Expiration Date:</label>
+                <input type="date" id="announcement-expires-at" required />
+              </div>
+              <div class="announcement-form-actions">
+                <button type="submit" id="save-announcement-button">Save Announcement</button>
+                <button type="button" id="reset-announcement-form" class="secondary-button">Clear</button>
+              </div>
+            </form>
+            <div id="announcement-admin-message" class="hidden message"></div>
+          </div>
+        </div>
       </div>
     </div>
 
